@@ -29,3 +29,15 @@ h1{margin:10px 0 2px;font-size:30px}.tag{margin:0;color:#e8cfc7}
 audio{width:100%;margin:8px 0}
 .big{font-size:56px;font-weight:800;text-align:center;margin:20px 0 4px}.center{text-align:center;color:#e8cfc7}
 .ctl{display:flex;gap:8px}.ctl .btn{margin:6px 0}
+
+.form{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.inp{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #5a463d;background:#2a1f1a;color:#fff;font-size:16px}
+.err{color:#ff8a80}
+.linkb{background:none;border:0;color:#9d8a80;text-decoration:underline;margin:18px auto;display:block;font-size:14px}
+.srow{background:#2a1f1a;border-radius:12px;padding:10px 12px;margin:8px 0}
+.srow.off{opacity:.55}
+.sh{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.sh b{font-size:15px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mini{background:#3a2c25;color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:13px}
+.creds{background:#120c0a;color:#9be28f;padding:12px;border-radius:12px;white-space:pre-wrap;font-size:15px;direction:ltr}

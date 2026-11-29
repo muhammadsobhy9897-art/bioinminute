@@ -1,8 +1,9 @@
 (function(){
 'use strict';
 var app=document.getElementById('app'), L='ABCD';
-var KEY='bim.v1';
-var store=load();
+var KEY='bim.v1',store={res:{},wrong:{}},sess=null;
+var SB='https://ifkesjfthzycbfqfqkpf.supabase.co/rest/v1/rpc/',SK='sb_publishable_FkzOkOBOBHwgUgwaS33dnA_94w3dMql';
+function initStore(){KEY='bim.v1.'+sess.code;store=load()}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{res:{},wrong:{}}}catch(e){return{res:{},wrong:{}}}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
 var chapters=[],cache={};
@@ -26,7 +27,8 @@ function home(){
  app.appendChild(list);
  var sb=h('button',{class:'btn sec2',onclick:function(){saveOffline(sb)}},['Save everything for offline use']);
  app.appendChild(sb);
- app.appendChild(h('div',{class:'tip'},['Progress is saved on this phone only. To install: open in Safari, tap Share, then Add to Home Screen.']));
+ app.appendChild(h('div',{class:'tip'},['Signed in as '+sess.code+'. Your results are sent to your teacher. To install: open in Safari, tap Share, then Add to Home Screen.']));
+ app.appendChild(h('button',{class:'btn sec2',onclick:logout},['Sign out']));
 }
 function folder(fid){
  clear();var f=FOLDERS.filter(function(x){return x.id===fid})[0];
@@ -68,7 +70,7 @@ function run(z,items,isReview){
  var n=0,score=0,streak=0,best=0,voice=true;
  function finish(){
   clear();
-  if(!isReview){var r=store.res[z.id]||{best:0,plays:0};r.plays++;r.last=score;r.best=Math.max(r.best,score);store.res[z.id]=r;save()}
+  if(!isReview){var r=store.res[z.id]||{best:0,plays:0};r.plays++;r.last=score;r.best=Math.max(r.best,score);store.res[z.id]=r;save();logAttempt(z.id,score,items.length)}
   var verdict=score===items.length?'All correct? Suspicious. Fine, well done.':score>=items.length*0.7?'Not bad. Still not saying well done.':'Go study and come back. We will be here.';
   app.appendChild(h('div',{class:'top'},[h('h1',{},['Done. Brace yourself.'])]));
   app.appendChild(h('div',{class:'big'},[score+' / '+items.length]));
@@ -95,7 +97,7 @@ function run(z,items,isReview){
   function choose(k){
    var key=it.z.id+':'+it.i,right=k===q.correct;
    if(right){score++;streak++;best=Math.max(best,streak);delete store.wrong[key]}else{streak=0;store.wrong[key]=1}
-   save();
+   save();logAnswer(it.z.id,it.i,L[k],right);
    var bs=opts.children;bs[k].className+=right?' ok':' bad';if(!right)bs[q.correct].className+=' ok';
    st.children[1].textContent='Score '+score;st.children[2].textContent='Streak '+streak+(streak>=2?' 🔥':'');
    res.appendChild(h('div',{class:'cap '+(right?'win':'lose'),dir:dir,lang:it.z.lang||'en'},[q.opts[k].why]));
@@ -122,6 +124,89 @@ function run(z,items,isReview){
  }
  show();
 }
-fetch('chapters.json').then(function(r){return r.json()}).then(function(c){chapters=c;home()}).catch(function(){app.textContent='Could not load. Open once with internet.'});
+// ---------- Backend
+function rpc(fn,args){return fetch(SB+fn,{method:'POST',headers:{apikey:SK,'content-type':'application/json'},body:JSON.stringify(args||{})}).then(function(r){return r.text().then(function(t){var d;try{d=JSON.parse(t)}catch(e){d=t}if(!r.ok){var m=(d&&d.message)||'error';var e=new Error(m);e.http=r.status;throw e}return d})})}
+function qpush(fn,args){try{var q=JSON.parse(localStorage.getItem('bim.q')||'[]');q.push([fn,args]);localStorage.setItem('bim.q',JSON.stringify(q.slice(-500)))}catch(e){}}
+function qflush(){if(!sess||sess.admin)return;var q;try{q=JSON.parse(localStorage.getItem('bim.q')||'[]')}catch(e){q=[]}if(!q.length)return;localStorage.setItem('bim.q','[]');q.forEach(function(it){it[1].p_token=sess.token;rpc(it[0],it[1]).catch(function(e){if(!e.http)qpush(it[0],it[1])})})}
+function logAnswer(ch,qi,chosen,ok){if(!sess||sess.admin)return;var a={p_token:sess.token,p_chapter:ch,p_q:qi,p_chosen:chosen,p_correct:ok};rpc('bim_log_answer',a).catch(function(e){if(!e.http)qpush('bim_log_answer',a)})}
+function logAttempt(ch,sc,tot){if(!sess||sess.admin)return;var a={p_token:sess.token,p_chapter:ch,p_score:sc,p_total:tot};rpc('bim_log_attempt',a).catch(function(e){if(!e.http)qpush('bim_log_attempt',a)})}
+function logout(){localStorage.removeItem('bim.sess');sess=null;login()}
+function setSess(d){sess={token:d.token,code:d.code,admin:!!d.admin};localStorage.setItem('bim.sess',JSON.stringify(sess))}
+function msg(e){return e.http===400||e.http===401||e.http===403||/wrong|tries|session|disabled|admin|already|short/.test(e.message)?(/tries/.test(e.message)?'Too many wrong tries. Wait 10 minutes.':/short/.test(e.message)?'Password must be at least 8 characters.':/disabled/.test(e.message)?'This account is disabled. Ask your teacher.':/already/.test(e.message)?'Admin is already set up.':'Wrong code or password.'):'No internet or server problem. Try again.'}
+// ---------- Login
+function login(isAdmin){
+ clear();
+ var err=h('p',{class:'center err'});
+ var code=h('input',{class:'inp',placeholder:isAdmin?'ADMIN':'Your code (example S01)',autocapitalize:'characters',autocomplete:'username',value:isAdmin?'ADMIN':''});
+ var pw=h('input',{class:'inp',type:'password',placeholder:'Password',autocomplete:'current-password'});
+ var go=h('button',{class:'btn',onclick:function(){
+  err.textContent='';go.disabled=true;
+  rpc('bim_login',{p_code:code.value,p_pw:pw.value}).then(function(d){setSess(d);boot()}).catch(function(e){go.disabled=false;err.textContent=msg(e)})}},['Sign in']);
+ pw.addEventListener('keydown',function(e){if(e.key==='Enter')go.click()});
+ app.appendChild(h('div',{class:'top'},[h('img',{class:'logo',src:'icon-192.png',alt:''}),h('h1',{},['BioinMinute']),h('p',{class:'tag'},[isAdmin?'Teacher sign in':'Sign in with the code your teacher gave you.'])]));
+ app.appendChild(h('div',{class:'form'},[code,pw,go,err]));
+ if(isAdmin){
+  rpc('bim_admin_exists').then(function(ex){if(ex===false){app.appendChild(h('div',{class:'sec'},['First time: create the teacher password']));var np=h('input',{class:'inp',type:'password',placeholder:'New teacher password (8+ characters)',autocomplete:'new-password'});var b=h('button',{class:'btn sec2',onclick:function(){err.textContent='';rpc('bim_admin_init',{p_pw:np.value}).then(function(d){setSess(d);boot()}).catch(function(e){err.textContent=msg(e)})}},['Create teacher password']);app.appendChild(h('div',{class:'form'},[np,b]))}}).catch(function(){});
+  app.appendChild(h('button',{class:'btn sec2',onclick:function(){login(false)}},['← Student sign in']));
+ }else app.appendChild(h('button',{class:'linkb',onclick:function(){login(true)}},['Teacher']));
+}
+// ---------- Admin
+var CH={};
+function genPw(){var c='abcdefghjkmnpqrstuvwxyz23456789',o='',a=new Uint8Array(6);crypto.getRandomValues(a);for(var i=0;i<6;i++)o+=c[a[i]%c.length];return o}
+function ago(t){if(!t)return '-';var m=Math.round((Date.now()-new Date(t))/60000);return m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d'}
+function adminCall(fn,a){a=a||{};a.p_token=sess.token;return rpc(fn,a)}
+function admin(note,creds){
+ clear();
+ app.appendChild(h('div',{class:'top'},[h('h1',{},['Teacher panel']),h('p',{class:'tag'},['BioinMinute students and results'])]));
+ if(note)app.appendChild(h('div',{class:'cap win',dir:'ltr'},[note]));
+ var box=h('div',{});app.appendChild(box);box.appendChild(h('p',{class:'center'},['Loading…']));
+ Promise.all([adminCall('bim_admin_list'),adminCall('bim_admin_missed'),Promise.all(chapters.map(function(c){return getQuiz(c.id)}))]).then(function(r){
+  var st=r[0],missed=r[1];r[2].forEach(function(z){CH[z.id]=z});box.innerHTML='';
+  if(creds&&creds.length){
+   var txt=creds.map(function(c){return c[0]+'  '+c[1]}).join('\n');
+   box.appendChild(h('div',{class:'sec'},['New logins (shown once, copy them now)']));
+   box.appendChild(h('pre',{class:'creds'},[txt]));
+   var cp=h('button',{class:'btn',onclick:function(){var done=function(){cp.textContent='Copied ✓'};if(navigator.clipboard)navigator.clipboard.writeText(txt).then(done,function(){});else done()}},['Copy all']);box.appendChild(cp);
+  }
+  box.appendChild(h('div',{class:'sec'},['Add students']));
+  var n=h('input',{class:'inp',type:'number',min:'1',max:'100',value:'5'});
+  var ab=h('button',{class:'btn',onclick:function(){
+   var k=Math.max(1,Math.min(100,+n.value||0)),mx=0;st.forEach(function(s){var m=/^S(\d+)$/.exec(s.code);if(m)mx=Math.max(mx,+m[1])});
+   var codes=[],pws=[],cr=[];for(var i=1;i<=k;i++){var c='S'+String(mx+i).padStart(2,'0');var p=genPw();codes.push(c);pws.push(p);cr.push([c,p])}
+   ab.disabled=true;adminCall('bim_admin_add',{p_codes:codes,p_pws:pws}).then(function(){admin('Added '+k+' students.',cr)}).catch(function(e){ab.disabled=false;alert(msg(e))})}},['Create students (S01, S02…)']);
+  box.appendChild(h('div',{class:'form'},[n,ab]));
+  box.appendChild(h('div',{class:'sec'},['Students ('+st.length+')']));
+  if(!st.length)box.appendChild(h('p',{class:'center'},['No students yet.']));
+  st.forEach(function(s){
+   var acc=s.answered?Math.round(100*s.right_n/s.answered)+'%':'-';
+   var row=h('div',{class:'srow'+(s.active?'':' off')},[h('div',{class:'sh'},[h('b',{},[s.code+(s.active?'':' (disabled)')]),h('span',{},['best '+(s.best_pct==null?'-':s.best_pct+'%')+' · acc '+acc+' · '+s.answered+' answers · last '+ago(s.last_active||s.last_login)])])]);
+   var acts=h('div',{class:'acts'});
+   acts.appendChild(h('button',{class:'mini',onclick:function(){var p=genPw();adminCall('bim_admin_reset',{p_code:s.code,p_pw:p}).then(function(){admin('New password for '+s.code+' (shown once).',[[s.code,p]])}).catch(function(e){alert(msg(e))})}},['Reset password']));
+   acts.appendChild(h('button',{class:'mini',onclick:function(){adminCall('bim_admin_active',{p_code:s.code,p_active:!s.active}).then(function(){admin()})}},[s.active?'Disable':'Enable']));
+   acts.appendChild(h('button',{class:'mini',onclick:function(){if(confirm('Delete '+s.code+' and keep their old answers?'))adminCall('bim_admin_delete',{p_code:s.code}).then(function(){admin()})}},['Delete']));
+   acts.appendChild(h('button',{class:'mini',onclick:function(){adminCall('bim_admin_student',{p_code:s.code}).then(function(a){var t=a.length?a.map(function(x){return x.chapter+' '+x.score+'/'+x.total+' ('+ago(x.ts)+')'}).join('\n'):'No finished quizzes yet.';alert(s.code+'\n'+t)})}},['Attempts']));
+   row.appendChild(acts);box.appendChild(row);
+  });
+  box.appendChild(h('div',{class:'sec'},['Most missed questions']));
+  if(!missed.length)box.appendChild(h('p',{class:'center'},['No answers yet.']));
+  missed.slice(0,10).forEach(function(m){var z=CH[m.chapter],q=z&&z.questions[m.q];box.appendChild(h('div',{class:'srow'},[h('div',{class:'sh'},[h('b',{},[m.wrong_pct+'% wrong ('+m.wrong_n+'/'+m.n+') · '+m.chapter+' Q'+(m.q+1)]),h('span',{dir:'ltr'},[q?q.q.slice(0,140):''])])]))});
+  box.appendChild(h('div',{class:'sec'},['Account']));
+  var np=h('input',{class:'inp',type:'password',placeholder:'New teacher password (8+)',autocomplete:'new-password'});
+  box.appendChild(h('div',{class:'form'},[np,h('button',{class:'btn sec2',onclick:function(){adminCall('bim_admin_set_pw',{p_pw:np.value}).then(function(){admin('Teacher password changed.')}).catch(function(e){alert(msg(e))})}},['Change teacher password'])]));
+  box.appendChild(h('button',{class:'btn sec2',onclick:logout},['Sign out']));
+ }).catch(function(e){if(e.http&&/session|admin/.test(e.message)){logout()}else box.textContent='Could not load. '+e.message});
+}
+// ---------- Boot
+function boot(){
+ try{sess=JSON.parse(localStorage.getItem('bim.sess'))}catch(e){sess=null}
+ if(!sess||!sess.token){login();return}
+ var go=function(){
+  if(sess.admin){fetch('chapters.json').then(function(r){return r.json()}).then(function(c){chapters=c;admin()}).catch(function(){chapters=[];admin()});return}
+  initStore();
+  fetch('chapters.json').then(function(r){return r.json()}).then(function(c){chapters=c;home();qflush()}).catch(function(){app.textContent='Could not load. Open once with internet.'});
+ };
+ rpc('bim_check',{p_token:sess.token}).then(go).catch(function(e){if(e.http){localStorage.removeItem('bim.sess');sess=null;login();if(/disabled/.test(e.message))app.appendChild(h('p',{class:'center err'},['This account is disabled. Ask your teacher.']))}else go()});
+}
+boot();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 })();
