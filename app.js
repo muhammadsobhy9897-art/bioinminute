@@ -9,26 +9,33 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}}
 var chapters=[],cache={};
 function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),attrs[k]);else if(attrs[k]!==undefined)e.setAttribute(k,attrs[k]);}
  (kids||[]).forEach(function(c){e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+
+function dna(){var ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 120 60');svg.setAttribute('class','dna');svg.setAttribute('aria-hidden','true');
+ var g='';for(var i=0;i<12;i++){var x=6+i*9.5,y1=30+Math.sin(i*0.7)*20,y2=30-Math.sin(i*0.7)*20;g+='<line x1="'+x+'" y1="'+y1+'" x2="'+x+'" y2="'+y2+'" stroke="rgba(255,255,255,.35)" stroke-width="2"/><circle cx="'+x+'" cy="'+y1+'" r="4.2" fill="#b6f26b"/><circle cx="'+x+'" cy="'+y2+'" r="4.2" fill="#ff7ab6"/>'}
+ svg.innerHTML=g;return svg}
+function hero(sub){return h('div',{class:'hero'},[h('div',{class:'cells'},[h('i',{},[]),h('i',{},[]),h('i',{},[])]),dna(),h('h1',{},['BioinMinute']),h('div',{class:'by'},['🔬 MR.MOHAMED SOBHY']),sub?h('p',{class:'tag'},[sub]):h('span',{},[])])}
+function pop(el){var e=['🧬','🌿','🔬','🦠','🧫','✨'];for(var i=0;i<6;i++){(function(i){var s=document.createElement('span');s.className='pop';s.textContent=e[i];s.style.setProperty('--dx',(i-2.5)*28+'px');s.style.animationDelay=(i*40)+'ms';el.appendChild(s);setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},1400)})(i)}}
 function clear(){app.innerHTML='';window.scrollTo(0,0)}
 function getQuiz(id){if(cache[id])return Promise.resolve(cache[id]);return fetch('d-'+id+'.json').then(function(r){return r.json()}).then(function(d){cache[id]=d;return d})}
-var FOLDERS=[{id:'ap',title:'AP Questions',emoji:'📘'},{id:'saat',title:'SAAT Questions',emoji:'📗'}];
+var FOLDERS=[{id:'ap',title:'AP Questions',emoji:'🧬',c:'ap'},{id:'saat',title:'SAAT Questions',emoji:'🌿',c:'saat'}];
 // ---------- Home
 function home(){
  clear();
  var wrongKeys=Object.keys(store.wrong);
- app.appendChild(h('div',{class:'top'},[h('img',{class:'logo',src:'icon-192.png',alt:''}),h('h1',{},['BioinMinute']),h('p',{class:'tag'},['Pick a chapter. Get roasted. Learn something.'])]));
+ app.appendChild(hero('Pick a chapter. Get roasted. Learn something.'));
  if(wrongKeys.length){app.appendChild(h('button',{class:'card rev',onclick:function(){review()}},[h('span',{class:'e'},['🔁']),h('span',{class:'t'},[h('b',{},['Review my mistakes']),h('small',{},[wrongKeys.length+' question'+(wrongKeys.length>1?'s':'')+' to fix'])]),h('span',{class:'badge'},[String(wrongKeys.length)])]))}
  app.appendChild(h('div',{class:'sec'},['Folders']));
  var list=h('div',{class:'list'});
  FOLDERS.forEach(function(f){
   var n=chapters.filter(function(c){return (c.folder||'ap')===f.id}).length;
-  list.appendChild(h('button',{class:'card',onclick:function(){folder(f.id)}},[h('span',{class:'e'},[f.emoji]),h('span',{class:'t'},[h('b',{},[f.title]),h('small',{},[n?n+' chapter'+(n>1?'s':''):'Coming soon'])]),h('span',{class:'badge'},['›'])]));
+  list.appendChild(h('button',{class:'card fold '+f.c,onclick:function(){folder(f.id)}},[h('span',{class:'e'},[f.emoji]),h('span',{class:'t'},[h('b',{},[f.title]),h('small',{},[n?n+' chapter'+(n>1?'s':''):'Coming soon'])]),h('span',{class:'badge'},['›'])]));
  });
  app.appendChild(list);
  var sb=h('button',{class:'btn sec2',onclick:function(){saveOffline(sb)}},['Save everything for offline use']);
  app.appendChild(sb);
  app.appendChild(h('div',{class:'tip'},['Signed in as '+sess.code+'. Your results are sent to your teacher. To install: open in Safari, tap Share, then Add to Home Screen.']));
  app.appendChild(h('button',{class:'btn sec2',onclick:logout},['Sign out']));
+ app.appendChild(h('div',{class:'foot'},['🧫 Made for the students of MR.MOHAMED SOBHY']));
 }
 function folder(fid){
  clear();var f=FOLDERS.filter(function(x){return x.id===fid})[0];
@@ -98,7 +105,7 @@ function run(z,items,isReview){
    var key=it.z.id+':'+it.i,right=k===q.correct;
    if(right){score++;streak++;best=Math.max(best,streak);delete store.wrong[key]}else{streak=0;store.wrong[key]=1}
    save();logAnswer(it.z.id,it.i,L[k],right);
-   var bs=opts.children;bs[k].className+=right?' ok':' bad';if(!right)bs[q.correct].className+=' ok';
+   var bs=opts.children;bs[k].className+=right?' ok':' bad';if(right)pop(bs[k]);if(!right)bs[q.correct].className+=' ok';
    st.children[1].textContent='Score '+score;st.children[2].textContent='Streak '+streak+(streak>=2?' 🔥':'');
    res.appendChild(h('div',{class:'cap '+(right?'win':'lose'),dir:dir,lang:it.z.lang||'en'},[q.opts[k].why]));
    if(!right)res.appendChild(h('p',{dir:'ltr'},['Right answer: '+L[q.correct]+(q.opts[q.correct].text?'. '+q.opts[q.correct].text:'')]));
@@ -143,7 +150,7 @@ function login(isAdmin){
   err.textContent='';go.disabled=true;
   rpc('bim_login',{p_code:code.value,p_pw:pw.value}).then(function(d){setSess(d);boot()}).catch(function(e){go.disabled=false;err.textContent=msg(e)})}},['Sign in']);
  pw.addEventListener('keydown',function(e){if(e.key==='Enter')go.click()});
- app.appendChild(h('div',{class:'top'},[h('img',{class:'logo',src:'icon-192.png',alt:''}),h('h1',{},['BioinMinute']),h('p',{class:'tag'},[isAdmin?'Teacher sign in':'Sign in with the code your teacher gave you.'])]));
+ app.appendChild(hero(isAdmin?'Teacher sign in':'Sign in with the code your teacher gave you.'));
  app.appendChild(h('div',{class:'form'},[code,pw,go,err]));
  if(isAdmin){
   rpc('bim_admin_exists').then(function(ex){if(ex===false){app.appendChild(h('div',{class:'sec'},['First time: create the teacher password']));var np=h('input',{class:'inp',type:'password',placeholder:'New teacher password (8+ characters)',autocomplete:'new-password'});var b=h('button',{class:'btn sec2',onclick:function(){err.textContent='';rpc('bim_admin_init',{p_pw:np.value}).then(function(d){setSess(d);boot()}).catch(function(e){err.textContent=msg(e)})}},['Create teacher password']);app.appendChild(h('div',{class:'form'},[np,b]))}}).catch(function(){});
@@ -157,7 +164,7 @@ function ago(t){if(!t)return '-';var m=Math.round((Date.now()-new Date(t))/60000
 function adminCall(fn,a){a=a||{};a.p_token=sess.token;return rpc(fn,a)}
 function admin(note,creds){
  clear();
- app.appendChild(h('div',{class:'top'},[h('h1',{},['Teacher panel']),h('p',{class:'tag'},['BioinMinute students and results'])]));
+ app.appendChild(hero('Teacher panel · students and results'));
  if(note)app.appendChild(h('div',{class:'cap win',dir:'ltr'},[note]));
  var box=h('div',{});app.appendChild(box);box.appendChild(h('p',{class:'center'},['Loading…']));
  Promise.all([adminCall('bim_admin_list'),adminCall('bim_admin_missed'),Promise.all(chapters.map(function(c){return getQuiz(c.id)}))]).then(function(r){
