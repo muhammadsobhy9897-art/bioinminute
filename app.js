@@ -10,23 +10,36 @@ function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs
  (kids||[]).forEach(function(c){e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
 function clear(){app.innerHTML='';window.scrollTo(0,0)}
 function getQuiz(id){if(cache[id])return Promise.resolve(cache[id]);return fetch('d-'+id+'.json').then(function(r){return r.json()}).then(function(d){cache[id]=d;return d})}
+var FOLDERS=[{id:'ap',title:'AP Questions',emoji:'📘'},{id:'saat',title:'SAAT Questions',emoji:'📗'}];
 // ---------- Home
 function home(){
  clear();
  var wrongKeys=Object.keys(store.wrong);
  app.appendChild(h('div',{class:'top'},[h('img',{class:'logo',src:'icon-192.png',alt:''}),h('h1',{},['BioinMinute']),h('p',{class:'tag'},['Pick a chapter. Get roasted. Learn something.'])]));
  if(wrongKeys.length){app.appendChild(h('button',{class:'card rev',onclick:function(){review()}},[h('span',{class:'e'},['🔁']),h('span',{class:'t'},[h('b',{},['Review my mistakes']),h('small',{},[wrongKeys.length+' question'+(wrongKeys.length>1?'s':'')+' to fix'])]),h('span',{class:'badge'},[String(wrongKeys.length)])]))}
- app.appendChild(h('div',{class:'sec'},['Chapters']));
+ app.appendChild(h('div',{class:'sec'},['Folders']));
  var list=h('div',{class:'list'});
- chapters.forEach(function(c){
-  var r=store.res[c.id];
-  var cnt=c.count+' questions'+(r?' · best '+r.best+'/'+c.count:'');
-  list.appendChild(h('button',{class:'card',onclick:function(){start(c.id)}},[h('span',{class:'e'},[c.emoji]),h('span',{class:'t'},[h('b',{},[c.title]),h('small',{dir:'auto'},[c.sub]),h('small',{dir:'ltr'},[cnt])]),h('span',{class:'badge'},[c.dir==='rtl'?'AR':'EN'])]));
+ FOLDERS.forEach(function(f){
+  var n=chapters.filter(function(c){return (c.folder||'ap')===f.id}).length;
+  list.appendChild(h('button',{class:'card',onclick:function(){folder(f.id)}},[h('span',{class:'e'},[f.emoji]),h('span',{class:'t'},[h('b',{},[f.title]),h('small',{},[n?n+' chapter'+(n>1?'s':''):'Coming soon'])]),h('span',{class:'badge'},['›'])]));
  });
  app.appendChild(list);
  var sb=h('button',{class:'btn sec2',onclick:function(){saveOffline(sb)}},['Save everything for offline use']);
  app.appendChild(sb);
  app.appendChild(h('div',{class:'tip'},['Progress is saved on this phone only. To install: open in Safari, tap Share, then Add to Home Screen.']));
+}
+function folder(fid){
+ clear();var f=FOLDERS.filter(function(x){return x.id===fid})[0];
+ app.appendChild(h('div',{class:'bar'},[h('button',{class:'back',onclick:home},['← Home']),h('b',{},[f.title])]));
+ var list=h('div',{class:'list'});
+ var cs=chapters.filter(function(c){return (c.folder||'ap')===fid});
+ cs.forEach(function(c){
+  var r=store.res[c.id];
+  var cnt=c.count+' questions'+(r?' · best '+r.best+'/'+c.count:'');
+  list.appendChild(h('button',{class:'card',onclick:function(){start(c.id)}},[h('span',{class:'e'},[c.emoji]),h('span',{class:'t'},[h('b',{},[c.title]),h('small',{dir:'auto'},[c.sub]),h('small',{dir:'ltr'},[cnt])]),h('span',{class:'badge'},[c.dir==='rtl'?'AR':'EN'])]));
+ });
+ if(!cs.length)list.appendChild(h('div',{class:'card off'},[h('span',{class:'e'},['🔒']),h('span',{class:'t'},[h('b',{},['No chapters yet']),h('small',{},['Coming soon'])])]));
+ app.appendChild(list);
 }
 function saveOffline(btn){
  if(!('caches' in window)){btn.textContent='Offline not supported here';return}
