@@ -49,9 +49,9 @@ function review(){
   run({id:'review',title:'Mistakes review',dir:'ltr'},items,true);
  });
 }
-var bins={};
-function getBin(z){if(!z.bin)return Promise.resolve(null);if(!bins[z.bin])bins[z.bin]=fetch(z.bin).then(function(r){return r.arrayBuffer()}).then(function(b){bins[z.bin]=b;return b}).catch(function(){delete bins[z.bin];return null});return bins[z.bin]}
-function clipUrl(z,au){var b=bins[z.bin];if(!(b instanceof ArrayBuffer))return null;return URL.createObjectURL(new Blob([b.slice(au[0],au[0]+au[1])],{type:'audio/mp4'}))}
+var bins={},binP={};
+function getBin(z){if(!z.bin)return Promise.resolve(null);if(bins[z.bin])return Promise.resolve(bins[z.bin]);if(!binP[z.bin])binP[z.bin]=fetch(z.bin).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}).then(function(b){bins[z.bin]=b;return b}).catch(function(){delete binP[z.bin];return null});return binP[z.bin]}
+function clipUrl(z,au){var b=bins[z.bin];if(!b)return null;return URL.createObjectURL(new Blob([b.slice(au[0],au[0]+au[1])],{type:'audio/mp4'}))}
 function run(z,items,isReview){
  var seen={};items.forEach(function(it){if(!seen[it.z.id]){seen[it.z.id]=1;getBin(it.z)}});
  var n=0,score=0,streak=0,best=0,voice=true;
@@ -90,10 +90,18 @@ function run(z,items,isReview){
    res.appendChild(h('div',{class:'cap '+(right?'win':'lose'),dir:dir,lang:it.z.lang||'en'},[q.opts[k].why]));
    if(!right)res.appendChild(h('p',{dir:'ltr'},['Right answer: '+L[q.correct]+(q.opts[q.correct].text?'. '+q.opts[q.correct].text:'')]));
    res.appendChild(h('button',{class:'btn',onclick:function(){n++;if(n>=items.length)finish();else show()}},[n+1>=items.length?'See final score':'Next']));
-   var vb=h('button',{class:'btn sec2',onclick:function(){voice=!voice;vb.textContent=voice?'Voice on':'Voice off';if(!voice)a.pause()}},[voice?'Voice on':'Voice off']);
-   var cu=clipUrl(it.z,q.opts[k].audio);var a=h('audio',{controls:'',playsinline:'',preload:'auto'});if(cu)a.src=cu;else res.appendChild(h('p',{class:'center'},['Voice is still loading. Go back and open this question again in a moment.']));
-   res.appendChild(vb);res.appendChild(a);
-   if(voice){var p=a.play();if(p&&p.catch)p.catch(function(){})}
+   var vb=h('button',{class:'btn sec2',onclick:function(){voice=!voice;vb.textContent=voice?'Voice on':'Voice off';if(!voice){var au=holder.querySelector('audio');if(au)au.pause()}}},[voice?'Voice on':'Voice off']);
+   var holder=h('div',{});res.appendChild(vb);res.appendChild(holder);
+   function mount(tryPlay){
+    var cu=clipUrl(it.z,q.opts[k].audio);
+    if(!cu){holder.innerHTML='';holder.appendChild(h('p',{class:'center'},['Loading voice…']));getBin(it.z).then(function(b){if(b)mount(false);else{holder.innerHTML='';holder.appendChild(h('button',{class:'btn sec2',onclick:function(){mount(false)}},['Voice failed to load. Tap to retry']))}});return}
+    holder.innerHTML='';
+    var a=h('audio',{controls:'',playsinline:'',preload:'auto'});
+    a.addEventListener('error',function(){var e=a.error;holder.appendChild(h('p',{class:'center'},['Sound error'+(e?' (code '+e.code+')':'')+'. Tap play again or reopen the app.']))});
+    a.src=cu;holder.appendChild(a);
+    if(tryPlay&&voice){var p=a.play();if(p&&p.catch)p.catch(function(){})}
+   }
+   mount(true);
    res.scrollIntoView({behavior:'smooth',block:'nearest'});
   }
  }
