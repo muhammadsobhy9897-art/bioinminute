@@ -68,7 +68,7 @@ function folder(fid){
  cs.forEach(function(c){
   var r=store.res[c.id];
   var cnt=c.count+' questions'+(r?' · best '+r.best+'/'+c.count:'');
-  list.appendChild(h('button',{class:'card',onclick:function(){start(c.id)}},[h('span',{class:'e'},[icon('mol')]),h('span',{class:'t'},[h('b',{},[c.title]),h('small',{dir:'auto'},[c.sub]),h('small',{dir:'ltr'},[cnt])]),h('span',{class:'badge'},[c.dir==='rtl'?'AR':'EN'])]));
+  list.appendChild(h('button',{class:'card',onclick:function(){start(c.id)}},[h('span',{class:'e'},[icon('mol')]),h('span',{class:'t'},[h('b',{},[c.title]),c.sub?h('small',{dir:'auto'},[c.sub]):'',h('small',{dir:'ltr'},[cnt])]),h('span',{class:'badge'},[c.nobadge?'›':(c.dir==='rtl'?'AR':'EN')])]));
  });
  if(!cs.length)list.appendChild(h('div',{class:'card off'},[h('span',{class:'e'},[icon('lock')]),h('span',{class:'t'},[h('b',{},['No chapters yet']),h('small',{},['Coming soon'])])]));
  app.appendChild(list);
@@ -113,7 +113,7 @@ function run(z,items,isReview){
  }
  function show(){
   var it=items[n],q=it.q,dir=it.z.dir,picked=null;clear();
-  app.appendChild(h('div',{class:'bar'},[h('button',{class:'back',onclick:home},['← Home']),h('b',{},[(isReview?'Mistakes review':it.z.title+' · '+it.z.sub).slice(0,60)])]));
+  app.appendChild(h('div',{class:'bar'},[h('button',{class:'back',onclick:home},['← Home']),h('b',{},[(isReview?'Mistakes review':it.z.title+(it.z.sub?' · '+it.z.sub:'')).slice(0,60)])]));
   var st=h('div',{class:'stats'},[h('span',{},['Q '+(n+1)+'/'+items.length]),h('span',{},['Score '+score]),h('span',{class:streak>=2?'hot':''},['Streak '+streak])]);
   app.appendChild(st);
   app.appendChild(h('div',{class:'prog'},[h('div',{style:'width:'+(n/items.length*100)+'%'})]));
