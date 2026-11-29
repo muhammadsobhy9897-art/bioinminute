@@ -23,7 +23,6 @@ function home(){
   var cnt=c.count+' questions'+(r?' · best '+r.best+'/'+c.count:'');
   list.appendChild(h('button',{class:'card',onclick:function(){start(c.id)}},[h('span',{class:'e'},[c.emoji]),h('span',{class:'t'},[h('b',{},[c.title]),h('small',{dir:'auto'},[c.sub]),h('small',{dir:'ltr'},[cnt])]),h('span',{class:'badge'},[c.dir==='rtl'?'AR':'EN'])]));
  });
- list.appendChild(h('div',{class:'card off'},[h('span',{class:'e'},['🔒']),h('span',{class:'t'},[h('b',{},['More chapters']),h('small',{},['Coming soon'])]),h('span',{class:'badge'},['…'])]));
  app.appendChild(list);
  var sb=h('button',{class:'btn sec2',onclick:function(){saveOffline(sb)}},['Save everything for offline use']);
  app.appendChild(sb);
@@ -33,7 +32,7 @@ function saveOffline(btn){
  if(!('caches' in window)){btn.textContent='Offline not supported here';return}
  btn.disabled=true;var urls=[];
  Promise.all(chapters.map(function(c){return getQuiz(c.id)})).then(function(qs){
-  qs.forEach(function(z){urls.push(z.bin);z.questions.forEach(function(q){q.figs.forEach(function(f){urls.push(f)});q.opts.forEach(function(o){if(o.img)urls.push(o.img)})})});
+  qs.forEach(function(z){z.questions.forEach(function(q){q.figs.forEach(function(f){urls.push(f)});q.opts.forEach(function(o){urls.push(o.audio);if(o.img)urls.push(o.img)})})});
   var done=0;return caches.open('bim-media-v1').then(function(c){
    var i=0;function next(){if(i>=urls.length)return;var u=urls[i++];return c.match(u).then(function(m){return m||fetch(u).then(function(r){if(r.ok)return c.put(u,r)})}).catch(function(){}).then(function(){done++;btn.textContent='Saving… '+Math.round(done/urls.length*100)+'%';return next()})}
    return Promise.all([next(),next(),next(),next()]);});
@@ -49,11 +48,10 @@ function review(){
   run({id:'review',title:'Mistakes review',dir:'ltr'},items,true);
  });
 }
-var bins={},binP={};
-function getBin(z){if(!z.bin)return Promise.resolve(null);if(bins[z.bin])return Promise.resolve(bins[z.bin]);if(!binP[z.bin])binP[z.bin]=fetch(z.bin).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}).then(function(b){bins[z.bin]=b;return b}).catch(function(){delete binP[z.bin];return null});return binP[z.bin]}
-function clipUrl(z,au){var b=bins[z.bin];if(!b)return null;return URL.createObjectURL(new Blob([b.slice(au[0],au[0]+au[1])],{type:'audio/mp4'}))}
+var clipCache={};
+function getClip(au){if(clipCache[au])return Promise.resolve(clipCache[au]);return fetch(au).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}).then(function(b){if(!b.byteLength)throw new Error('empty');var u=URL.createObjectURL(new Blob([b],{type:'audio/mp4'}));clipCache[au]=u;return u})}
 function run(z,items,isReview){
- var seen={};items.forEach(function(it){if(!seen[it.z.id]){seen[it.z.id]=1;getBin(it.z)}});
+ items.slice(0,2).forEach(function(it){it.q.opts.forEach(function(o){getClip(o.audio).catch(function(){})})});
  var n=0,score=0,streak=0,best=0,voice=true;
  function finish(){
   clear();
@@ -92,14 +90,18 @@ function run(z,items,isReview){
    res.appendChild(h('button',{class:'btn',onclick:function(){n++;if(n>=items.length)finish();else show()}},[n+1>=items.length?'See final score':'Next']));
    var vb=h('button',{class:'btn sec2',onclick:function(){voice=!voice;vb.textContent=voice?'Voice on':'Voice off';if(!voice){var au=holder.querySelector('audio');if(au)au.pause()}}},[voice?'Voice on':'Voice off']);
    var holder=h('div',{});res.appendChild(vb);res.appendChild(holder);
-   function mount(tryPlay){
-    var cu=clipUrl(it.z,q.opts[k].audio);
-    if(!cu){holder.innerHTML='';holder.appendChild(h('p',{class:'center'},['Loading voice…']));getBin(it.z).then(function(b){if(b)mount(false);else{holder.innerHTML='';holder.appendChild(h('button',{class:'btn sec2',onclick:function(){mount(false)}},['Voice failed to load. Tap to retry']))}});return}
+   function mount(tryPlay,direct){
     holder.innerHTML='';
+    var au=q.opts[k].audio;
     var a=h('audio',{controls:'',playsinline:'',preload:'auto'});
-    a.addEventListener('error',function(){var e=a.error;holder.appendChild(h('p',{class:'center'},['Sound error'+(e?' (code '+e.code+')':'')+'. Tap play again or reopen the app.']))});
-    a.src=cu;holder.appendChild(a);
-    if(tryPlay&&voice){var p=a.play();if(p&&p.catch)p.catch(function(){})}
+    var shown=false;
+    a.addEventListener('error',function(){var e=a.error;if(!direct){mount(false,true);return}holder.appendChild(h('p',{class:'center'},['Sound error'+(e?' (code '+e.code+')':'')+'. Tap play again or reopen the app.']))});
+    holder.appendChild(a);
+    var go=function(u){a.src=u;if(tryPlay&&voice){var p=a.play();if(p&&p.catch)p.catch(function(){})}};
+    if(direct){go(au);return}
+    if(clipCache[au]){go(clipCache[au]);return}
+    var note=h('p',{class:'center'},['Loading voice…']);holder.insertBefore(note,a);
+    getClip(au).then(function(u){if(note.parentNode)note.parentNode.removeChild(note);go(u)}).catch(function(){if(note.parentNode)note.parentNode.removeChild(note);mount(false,true)});
    }
    mount(true);
    res.scrollIntoView({behavior:'smooth',block:'nearest'});
