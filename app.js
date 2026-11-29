@@ -183,7 +183,7 @@ function admin(note,creds){
    var acts=h('div',{class:'acts'});
    acts.appendChild(h('button',{class:'mini',onclick:function(){var p=genPw();adminCall('bim_admin_reset',{p_code:s.code,p_pw:p}).then(function(){admin('New password for '+s.code+' (shown once).',[[s.code,p]])}).catch(function(e){alert(msg(e))})}},['Reset password']));
    acts.appendChild(h('button',{class:'mini',onclick:function(){adminCall('bim_admin_active',{p_code:s.code,p_active:!s.active}).then(function(){admin()})}},[s.active?'Disable':'Enable']));
-   acts.appendChild(h('button',{class:'mini',onclick:function(){if(confirm('Delete '+s.code+' and keep their old answers?'))adminCall('bim_admin_delete',{p_code:s.code}).then(function(){admin()})}},['Delete']));
+   acts.appendChild(h('button',{class:'mini',onclick:function(){if(confirm('Delete '+s.code+' and all their results? This cannot be undone.'))adminCall('bim_admin_delete',{p_code:s.code}).then(function(){admin()})}},['Delete']));
    acts.appendChild(h('button',{class:'mini',onclick:function(){adminCall('bim_admin_student',{p_code:s.code}).then(function(a){var t=a.length?a.map(function(x){return x.chapter+' '+x.score+'/'+x.total+' ('+ago(x.ts)+')'}).join('\n'):'No finished quizzes yet.';alert(s.code+'\n'+t)})}},['Attempts']));
    row.appendChild(acts);box.appendChild(row);
   });
